@@ -155,3 +155,34 @@ def test_topic_sessions_preview_import_and_undo_without_writing(
     with pytest.raises(SystemExit):
         main(["plan", "--path", "python", "--topic", "pandas"])
     assert "No matching tasks" in capsys.readouterr().err
+
+
+def test_practice_uses_reading_and_time_from_all_guides(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    for guide in root.glob("exercises/*/*/README.md"):
+        target = docs.parent / guide.relative_to(root)
+        target.parent.mkdir(parents=True)
+        target.write_bytes(guide.read_bytes())
+    main(["practice"])
+    output = capsys.readouterr().out
+    assert output.count("Read first:") == 12
+    assert "Read first: 01 · Python fundamentals; 02 · Data structures" in output
+    assert not (docs / "my-progress.md").exists()
+    main(["progress", "--done", "04", "05", "easy/01_sales_summary"])
+    capsys.readouterr()
+    personal = docs / "my-progress.md"
+    before = personal.read_bytes()
+    main(["practice", "--minutes", "35"])
+    output = capsys.readouterr().out
+    assert output.index("02_incident_log") < output.index("07_job_batches")
+    assert "01_sales_summary" not in output
+    assert "08_training_config" not in output
+    main(["practice", "pandas", "--ready", "--level", "medium", "--minutes", "55"])
+    output = capsys.readouterr().out
+    assert "make exercise ID=medium/09_missing_values" in output
+    assert "03_customer_features" not in output
+    main(["practice", "--ready", "--level", "hard"])
+    assert "No unfinished exercises fit" in capsys.readouterr().out
+    assert personal.read_bytes() == before

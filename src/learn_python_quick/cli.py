@@ -79,6 +79,42 @@ def find(terms: Sequence[str], level: str | None, *, remaining: bool = False) ->
     return found
 
 
+def practice(terms: Sequence[str], level: str | None, minutes: int | None, ready: bool) -> None:
+    """Suggest unfinished exercises using the time and reading in each exercise guide."""
+    if minutes is not None and minutes < 1:
+        raise ValueError("--minutes must be at least 1.")
+    personal, text = read_progress()
+    root = personal.parent.parent
+    tasks = {task.link: task for task in checklist(text)}
+    suggestions: list[tuple[list[str], str]] = []
+    for title, directory, _ in _matching_entries(terms, level):
+        if not directory.startswith("exercises/"):
+            continue
+        link = f"{directory}/README.md"
+        task = tasks.get(link)
+        if task is None or task.done:
+            continue
+        guide = (root / link).read_text(encoding="utf-8")
+        intro = guide.partition("**Read first:**")
+        duration = re.search(r"(\d+)[\u2013-](\d+) min", intro[0])
+        reading = re.findall(r"\(\.\./\.\./\.\./(chapters/[^)]+)\)", intro[2].split("\n\n", 1)[0])
+        if not duration or not reading or any(item not in tasks for item in reading):
+            raise ValueError(f"Check the time and required reading in {link}.")
+        if minutes is not None and int(duration[2]) > minutes:
+            continue
+        missing = [tasks[item].title for item in reading if not tasks[item].done]
+        if ready and missing:
+            continue
+        details = f"{title} · {duration[0]}\n  {link}\n  make exercise ID={task.key}"
+        suggestions.append((missing, details))
+    if not suggestions:
+        print("No unfinished exercises fit. Try a longer session or run 'lpq practice'.")
+        return
+    for missing, details in sorted(suggestions, key=lambda item: len(item[0])):
+        print(details)
+        print("  Read first: " + "; ".join(missing) if missing else "  Ready to practice")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lpq",
@@ -91,6 +127,17 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("terms", nargs="*", help="Match all words, e.g. pandas missing.")
     search.add_argument("--level", choices=("easy", "medium", "hard"), help="Only exercises.")
     search.add_argument("--remaining", action="store_true", help="Hide checked tasks (checkout).")
+    drills = subparsers.add_parser(
+        "practice", help="Choose an unfinished exercise by time and reading."
+    )
+    drills.add_argument("terms", nargs="*", help="Match all topic words in an exercise.")
+    drills.add_argument("--level", choices=("easy", "medium", "hard"), help="Exercise level.")
+    drills.add_argument(
+        "--minutes", type=int, metavar="N", help="Fit the full time estimate in N minutes."
+    )
+    drills.add_argument(
+        "--ready", action="store_true", help="Require all assigned reading to be checked."
+    )
     schedule = subparsers.add_parser("plan", help="Split unfinished tasks into study sessions.")
     schedule.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     schedule.add_argument("--sessions", type=int, default=5, help="Maximum sessions (default: 5).")
@@ -114,6 +161,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Run the course navigation CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "practice":
+        try:
+            practice(args.terms, args.level, args.minutes, args.ready)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot suggest practice: {exc}\n")
+        return
     if args.command == "plan":
         try:
             links = None
@@ -157,3 +210,4 @@ def main(argv: Sequence[str] | None = None) -> None:
     print("Track: lpq progress --list  |  docs/learning-paths.md#my-progress")
     print("Plan: lpq plan --path python --sessions 3")
     print("Search: lpq find pandas  |  lpq find --level easy")
+    print("Practice: lpq practice --minutes 40")

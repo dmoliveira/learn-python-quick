@@ -90,6 +90,19 @@ self-check; use `make exercise` to test your answer.
 skips completed chapters and exercises, including boxes you tick by hand.
 When editing a specific path, every ID must belong to that path.
 
+### Choose an exercise for today
+
+```bash
+uv run lpq practice --minutes 40
+uv run lpq practice pandas --level medium --ready
+```
+
+`practice` lists unfinished exercises, starting with those whose required chapters
+you have checked off. It shows which chapters to read first. `--ready` hides
+exercises that still need reading. `--minutes` uses the **upper end** of each
+exercise estimate, excluding reading time. The command reads your local checklist
+and exercise guides without editing your files or running your answers.
+
 ### Plan a few study sessions
 
 ```bash
