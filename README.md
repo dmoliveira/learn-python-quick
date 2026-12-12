@@ -109,12 +109,16 @@ and exercise guides without editing your files or running your answers.
 uv run lpq plan --path python --sessions 3
 uv run lpq plan --path data --exercises-only --sessions 4
 uv run lpq plan --path data --topic pandas missing --sessions 2
+uv run lpq plan --path data --exercises-only --topic pandas --with-reading
 ```
 
 `plan` splits unfinished tasks in course order. Sessions have similar numbers of tasks;
 the time each takes can vary. Each session ends with a command to mark it complete.
 Use `--topic` to turn `find` results into a plan. All words must match, and tasks
 stay in course order. Combine it with `--exercises-only` to focus on practice.
+Add `--with-reading` to include the unchecked chapters needed by those exercises,
+even when the chapters do not match your search. Each chapter appears only once,
+before the first exercise that needs it. Practice times exclude reading.
 Run `plan` again after checking off tasks to spread the rest over your remaining sessions.
 To save a Markdown snapshot with working links, redirect the output to a file at the
 checkout root. The plan itself does not change your checklist.

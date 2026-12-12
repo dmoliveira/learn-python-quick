@@ -65,24 +65,62 @@ def read_progress() -> tuple[Path, str]:
     return personal, source.read_bytes().decode("utf-8")
 
 
+@dataclass(frozen=True)
+class ExerciseGuide:
+    duration: str
+    max_minutes: int
+    reading: list[Task]
+
+
+def exercise_guide(root: Path, link: str, tasks: dict[str, Task]) -> ExerciseGuide:
+    """Read the published time range and prerequisite links for one exercise."""
+    if not re.fullmatch(r"exercises/(easy|medium|hard)/[\w-]+/README\.md", link):
+        raise ValueError(f"Unknown exercise link: {link}")
+    guide = (root / link).read_text(encoding="utf-8")
+    intro, _, references = guide.partition("**Read first:**")
+    duration = re.search(r"(\d+)[\u2013-](\d+) min", intro)
+    reading = re.findall(r"\(\.\./\.\./\.\./(chapters/[^)]+)\)", references.split("\n\n", 1)[0])
+    if not duration or not reading or any(item not in tasks for item in reading):
+        raise ValueError(f"Check the time and required reading in {link}.")
+    return ExerciseGuide(duration[0], int(duration[2]), [tasks[item] for item in reading])
+
+
 def plan(
-    path: str, sessions: int, *, exercises_only: bool = False, links: set[str] | None = None
+    path: str,
+    sessions: int,
+    *,
+    exercises_only: bool = False,
+    links: set[str] | None = None,
+    with_reading: bool = False,
 ) -> None:
     """Print a Markdown plan in checklist order, with no empty sessions or edits."""
     if sessions < 1:
         raise ValueError("--sessions must be at least 1.")
-    _, text = read_progress()
+    personal, text = read_progress()
     stage = PATHS.index(path)
+    tasks = [task for task in checklist(text) if task.stage <= stage]
     eligible = [
         task
-        for task in checklist(text)
-        if task.stage <= stage
-        and (not exercises_only or task.link.startswith("exercises/"))
+        for task in tasks
+        if (not exercises_only or task.link.startswith("exercises/"))
         and (links is None or task.link in links)
     ]
     if links is not None and not eligible:
         raise ValueError("No matching tasks for these filters. Try 'lpq find' or a wider path.")
     remaining = [task for task in eligible if not task.done]
+    guides: dict[str, ExerciseGuide] = {}
+    if with_reading:
+        by_link = {task.link: task for task in tasks}
+        ordered: dict[str, Task] = {}
+        for task in remaining:
+            if task.link.startswith("exercises/"):
+                guide = exercise_guide(personal.parent.parent, task.link, by_link)
+                guides[task.link] = guide
+                for chapter in guide.reading:
+                    if not chapter.done:
+                        ordered[chapter.link] = chapter
+            ordered[task.link] = task
+        remaining = list(ordered.values())
     print(f"# {path.upper()} study plan")
     if not remaining:
         what = "exercises" if exercises_only else "tasks"
@@ -100,6 +138,8 @@ def plan(
         for task in group:
             print(f"- [ ] [{task.title}]({task.link})")
             if task.link.startswith("exercises/"):
+                if task.link in guides:
+                    print(f"  - Practice time: {guides[task.link].duration}")
                 print(f"  - Check: `make exercise ID={task.key}`")
         ids = " ".join(task.key for task in group)
         print(f"\nWhen finished: `uv run lpq progress --path {path} --done {ids}`")

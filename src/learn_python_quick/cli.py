@@ -9,7 +9,14 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from learn_python_quick import __version__
-from learn_python_quick.progress import PATHS, checklist, plan, progress, read_progress
+from learn_python_quick.progress import (
+    PATHS,
+    checklist,
+    exercise_guide,
+    plan,
+    progress,
+    read_progress,
+)
 
 ROADMAP: tuple[tuple[str, str], ...] = (
     ("01-04", "Modern Python: functions, collections, types, files, regex, and HTTP"),
@@ -94,18 +101,13 @@ def practice(terms: Sequence[str], level: str | None, minutes: int | None, ready
         task = tasks.get(link)
         if task is None or task.done:
             continue
-        guide = (root / link).read_text(encoding="utf-8")
-        intro = guide.partition("**Read first:**")
-        duration = re.search(r"(\d+)[\u2013-](\d+) min", intro[0])
-        reading = re.findall(r"\(\.\./\.\./\.\./(chapters/[^)]+)\)", intro[2].split("\n\n", 1)[0])
-        if not duration or not reading or any(item not in tasks for item in reading):
-            raise ValueError(f"Check the time and required reading in {link}.")
-        if minutes is not None and int(duration[2]) > minutes:
+        guide = exercise_guide(root, link, tasks)
+        if minutes is not None and guide.max_minutes > minutes:
             continue
-        missing = [tasks[item].title for item in reading if not tasks[item].done]
+        missing = [chapter.title for chapter in guide.reading if not chapter.done]
         if ready and missing:
             continue
-        details = f"{title} · {duration[0]}\n  {link}\n  make exercise ID={task.key}"
+        details = f"{title} · {guide.duration}\n  {link}\n  make exercise ID={task.key}"
         suggestions.append((missing, details))
     if not suggestions:
         print("No unfinished exercises fit. Try a longer session or run 'lpq practice'.")
@@ -142,6 +144,9 @@ def build_parser() -> argparse.ArgumentParser:
     schedule.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     schedule.add_argument("--sessions", type=int, default=5, help="Maximum sessions (default: 5).")
     schedule.add_argument("--exercises-only", action="store_true", help="Plan practice only.")
+    schedule.add_argument(
+        "--with-reading", action="store_true", help="Add unread prerequisites and practice times."
+    )
     schedule.add_argument("--topic", nargs="+", help="Match all topic words, just like lpq find.")
     track = subparsers.add_parser("progress", help="Show the next task in your checkout.")
     track.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
@@ -172,7 +177,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             links = None
             if args.topic:
                 links = {f"{folder}/README.md" for _, folder, _ in _matching_entries(args.topic)}
-            plan(args.path, args.sessions, exercises_only=args.exercises_only, links=links)
+            plan(
+                args.path,
+                args.sessions,
+                exercises_only=args.exercises_only,
+                links=links,
+                with_reading=args.with_reading,
+            )
         except (OSError, ValueError) as exc:
             parser.exit(1, f"Cannot plan study sessions: {exc}\n")
         return

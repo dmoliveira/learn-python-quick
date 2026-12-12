@@ -157,14 +157,44 @@ def test_topic_sessions_preview_import_and_undo_without_writing(
     assert "No matching tasks" in capsys.readouterr().err
 
 
-def test_practice_uses_reading_and_time_from_all_guides(
-    docs: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+@pytest.fixture
+def guides(docs: Path) -> Path:
     root = Path(__file__).resolve().parents[1]
     for guide in root.glob("exercises/*/*/README.md"):
         target = docs.parent / guide.relative_to(root)
         target.parent.mkdir(parents=True)
         target.write_bytes(guide.read_bytes())
+    return docs
+
+
+def test_reading_plan_includes_only_needed_chapters_once(
+    guides: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["plan", "--path", "data", "--exercises-only", "--with-reading", "--topic", "pandas"]
+    main(args)
+    output = capsys.readouterr().out
+    assert output.count("05_numpy_and_pandas") == 1
+    assert output.index("05_numpy_and_pandas") < output.index("09_missing_values")
+    assert "Practice time: 40\u201355 min" in output
+    assert "00_start_here" not in output
+    assert not (guides / "my-progress.md").exists()
+    main(["progress", "--done", "05"])
+    capsys.readouterr()
+    main(args)
+    output = capsys.readouterr().out
+    assert "05_numpy_and_pandas" not in output
+    saved = guides.parent / "plan.md"
+    saved.write_text(output.replace("[ ]", "[x]"), encoding="utf-8")
+    main(["progress", "--path", "data", "--from-plan", str(saved)])
+    capsys.readouterr()
+    main(args)
+    assert "No unfinished exercises" in capsys.readouterr().out
+
+
+def test_practice_uses_reading_and_time_from_all_guides(
+    guides: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    docs = guides
     main(["practice"])
     output = capsys.readouterr().out
     assert output.count("Read first:") == 12
