@@ -20,6 +20,8 @@ def test_course_index_covers_all_lessons_and_exercises() -> None:
 
 
 def test_search_combines_skills_and_level(capsys: pytest.CaptureFixture[str]) -> None:
+    main(["find", "cafe-sales"])
+    assert "easy/01_sales_summary" in capsys.readouterr().out
     main(["find", "Pandas", "missing", "--level", "medium"])
     output = capsys.readouterr().out
     assert "make exercise ID=medium/09_missing_values" in output

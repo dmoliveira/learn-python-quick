@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import re
+import unicodedata
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from learn_python_quick import __version__
-from learn_python_quick.progress import PATHS, checklist, progress, read_progress
+from learn_python_quick.progress import PATHS, checklist, plan, progress, read_progress
 
 ROADMAP: tuple[tuple[str, str], ...] = (
     ("01-04", "Modern Python: functions, collections, types, files, regex, and HTTP"),
@@ -37,9 +38,16 @@ def course_entries() -> Iterator[tuple[str, str, str]]:
         yield title, directory, skills.strip().replace("`", "")
 
 
+def _search_text(text: str) -> str:
+    """Match accented titles and words from file names with ordinary spaces."""
+    letters = unicodedata.normalize("NFD", text.casefold())
+    plain = "".join(letter for letter in letters if not unicodedata.combining(letter))
+    return plain.replace("_", " ").replace("-", " ")
+
+
 def find(terms: Sequence[str], level: str | None, *, remaining: bool = False) -> int:
     """Print matching lessons and practice commands without importing the examples."""
-    words = " ".join(terms).casefold().split()
+    words = _search_text(" ".join(terms)).split()
     completed: set[str] = set()
     if remaining:
         _, text = read_progress()
@@ -50,7 +58,7 @@ def find(terms: Sequence[str], level: str | None, *, remaining: bool = False) ->
             continue
         if level and not directory.startswith(f"exercises/{level}/"):
             continue
-        text = f"{title} {directory} {skills}".casefold()
+        text = _search_text(f"{title} {directory} {skills}")
         if not all(word in text for word in words):
             continue
         found += 1
@@ -73,6 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
     search.add_argument("terms", nargs="*", help="Match all words, e.g. pandas missing.")
     search.add_argument("--level", choices=("easy", "medium", "hard"), help="Only exercises.")
     search.add_argument("--remaining", action="store_true", help="Hide checked tasks (checkout).")
+    schedule = subparsers.add_parser("plan", help="Split unfinished tasks into study sessions.")
+    schedule.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
+    schedule.add_argument("--sessions", type=int, default=5, help="Maximum sessions (default: 5).")
+    schedule.add_argument("--exercises-only", action="store_true", help="Plan practice only.")
     track = subparsers.add_parser("progress", help="Show the next task in your checkout.")
     track.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     track.add_argument("--list", action="store_true", help="Show all task IDs and checkboxes.")
@@ -87,6 +99,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Run the course navigation CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "plan":
+        try:
+            plan(args.path, args.sessions, exercises_only=args.exercises_only)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot plan study sessions: {exc}\n")
+        return
     if args.command == "progress":
         try:
             progress(args.path, args.list, args.done, args.undo, args.next)
@@ -111,4 +129,5 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"  Chapters {chapters}: {outcome}")
     print("\nNext: open chapters/00_start_here/README.md")
     print("Track: lpq progress --list  |  docs/learning-paths.md#my-progress")
+    print("Plan: lpq plan --path python --sessions 3")
     print("Search: lpq find pandas  |  lpq find --level easy")

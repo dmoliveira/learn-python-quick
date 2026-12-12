@@ -63,6 +63,41 @@ def read_progress() -> tuple[Path, str]:
     return personal, source.read_bytes().decode("utf-8")
 
 
+def plan(path: str, sessions: int, *, exercises_only: bool = False) -> None:
+    """Print a Markdown plan in checklist order, with no empty sessions or edits."""
+    if sessions < 1:
+        raise ValueError("--sessions must be at least 1.")
+    _, text = read_progress()
+    stage = PATHS.index(path)
+    remaining = [
+        task
+        for task in checklist(text)
+        if not task.done
+        and task.stage <= stage
+        and (not exercises_only or task.link.startswith("exercises/"))
+    ]
+    print(f"# {path.upper()} study plan")
+    if not remaining:
+        what = "exercises" if exercises_only else "tasks"
+        print(f"\nNo unfinished {what}. Try a solved exercise again next week.")
+        return
+
+    sessions = min(sessions, len(remaining))
+    size, extra = divmod(len(remaining), sessions)
+    start = 0
+    for index in range(sessions):
+        end = start + size + int(index < extra)
+        group = remaining[start:end]
+        print(f"\n## Session {index + 1} of {sessions}\n")
+        for task in group:
+            print(f"- [ ] [{task.title}]({task.link})")
+            if task.link.startswith("exercises/"):
+                print(f"  - Check: `make exercise ID={task.key}`")
+        ids = " ".join(task.key for task in group)
+        print(f"\nWhen finished: `uv run lpq progress --path {path} --done {ids}`")
+        start = end
+
+
 def progress(
     path: str,
     show_all: bool,

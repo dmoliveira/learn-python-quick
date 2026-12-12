@@ -90,6 +90,19 @@ self-check; use `make exercise` to test your answer.
 skips completed chapters and exercises, including boxes you tick by hand.
 When editing a specific path, every ID must belong to that path.
 
+### Plan a few study sessions
+
+```bash
+uv run lpq plan --path python --sessions 3
+uv run lpq plan --path data --exercises-only --sessions 4
+```
+
+`plan` splits unfinished tasks in course order. Sessions have similar numbers of tasks;
+the time each takes can vary. Each session ends with a command to mark it complete.
+Run `plan` again after checking off tasks to spread the rest over your remaining sessions.
+To save a Markdown snapshot with working links, redirect the output to a file at the
+checkout root. The plan itself does not change your checklist.
+
 ## 📚 Curriculum
 
 | # | Module | You will practice |

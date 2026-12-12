@@ -74,3 +74,26 @@ def test_remaining_search_reads_manual_checks_without_writing(
     output = capsys.readouterr().out
     assert "easy/01_sales_summary" not in output
     assert "easy/02_incident_log" in output
+
+
+def test_study_sessions_are_balanced_and_can_be_completed_in_order(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["plan", "--path", "python", "--sessions", "4"])
+    output = capsys.readouterr().out
+    assert not (docs / "my-progress.md").exists()
+    groups = output.split("## Session ")[1:]
+    assert [group.count("- [ ]") for group in groups] == [3, 2, 2, 2]
+    for group in groups:
+        command = group.split("`uv run lpq ")[1].split("`")[0]
+        main(command.split())
+    assert "9/9 complete" in capsys.readouterr().out
+    main(["plan", "--path", "data", "--exercises-only", "--sessions", "100"])
+    output = capsys.readouterr().out
+    assert output.count("## Session") == 4
+    assert output.count("make exercise ID=medium/") == 4
+    assert "chapters/" not in output
+    main(["plan", "--path", "python"])
+    assert "No unfinished tasks" in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        main(["plan", "--sessions", "0"])
