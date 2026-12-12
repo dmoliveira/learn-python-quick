@@ -8,7 +8,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from learn_python_quick import __version__
-from learn_python_quick.progress import PATHS, progress
+from learn_python_quick.progress import PATHS, checklist, progress, read_progress
 
 ROADMAP: tuple[tuple[str, str], ...] = (
     ("01-04", "Modern Python: functions, collections, types, files, regex, and HTTP"),
@@ -37,11 +37,17 @@ def course_entries() -> Iterator[tuple[str, str, str]]:
         yield title, directory, skills.strip().replace("`", "")
 
 
-def find(terms: Sequence[str], level: str | None) -> int:
+def find(terms: Sequence[str], level: str | None, *, remaining: bool = False) -> int:
     """Print matching lessons and practice commands without importing the examples."""
     words = " ".join(terms).casefold().split()
+    completed: set[str] = set()
+    if remaining:
+        _, text = read_progress()
+        completed = {task.link for task in checklist(text) if task.done}
     found = 0
     for title, directory, skills in course_entries():
+        if f"{directory}/README.md" in completed:
+            continue
         if level and not directory.startswith(f"exercises/{level}/"):
             continue
         text = f"{title} {directory} {skills}".casefold()
@@ -66,9 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
     search = subparsers.add_parser("find", help="Search chapters and exercises by topic.")
     search.add_argument("terms", nargs="*", help="Match all words, e.g. pandas missing.")
     search.add_argument("--level", choices=("easy", "medium", "hard"), help="Only exercises.")
+    search.add_argument("--remaining", action="store_true", help="Hide checked tasks (checkout).")
     track = subparsers.add_parser("progress", help="Show the next task in your checkout.")
     track.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     track.add_argument("--list", action="store_true", help="Show all task IDs and checkboxes.")
+    track.add_argument("--next", type=int, default=1, metavar="N", help="Plan N unfinished tasks.")
     edits = track.add_mutually_exclusive_group()
     edits.add_argument("--done", nargs="+", metavar="ID", help="Mark tasks complete locally.")
     edits.add_argument("--undo", nargs="+", metavar="ID", help="Reopen completed tasks.")
@@ -81,12 +89,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "progress":
         try:
-            progress(args.path, args.list, args.done, args.undo)
+            progress(args.path, args.list, args.done, args.undo, args.next)
         except (OSError, ValueError) as exc:
             parser.exit(1, f"Cannot read or update the checklist: {exc}\n")
         return
     if args.command == "find":
-        if not find(args.terms, args.level):
+        try:
+            matches = find(args.terms, args.level, remaining=args.remaining)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot read the course: {exc}\n")
+        if not matches:
             parser.exit(1, "No matches. Try a shorter topic or run 'lpq find' for all entries.\n")
         return
     if args.command != "roadmap":

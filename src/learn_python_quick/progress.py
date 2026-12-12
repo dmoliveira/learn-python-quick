@@ -45,8 +45,8 @@ def checklist(text: str) -> list[Task]:
     return tasks
 
 
-def progress(path: str, show_all: bool, done: list[str] | None, undo: list[str] | None) -> None:
-    """Keep personal edits in a sibling file so relative links continue to work."""
+def read_progress() -> tuple[Path, str]:
+    """Read the learner's copy or fall back to the course template without writing."""
     cwd = Path.cwd()
     docs = next(
         (
@@ -57,40 +57,59 @@ def progress(path: str, show_all: bool, done: list[str] | None, undo: list[str] 
         None,
     )
     if docs is None:
-        raise ValueError("Run 'lpq progress' from your Learn Python Quick checkout.")
+        raise ValueError("Run this command from your Learn Python Quick checkout.")
     personal = docs / "my-progress.md"
     source = personal if personal.exists() else docs / "learning-paths.md"
-    text = source.read_bytes().decode("utf-8")
+    return personal, source.read_bytes().decode("utf-8")
+
+
+def progress(
+    path: str,
+    show_all: bool,
+    done: list[str] | None,
+    undo: list[str] | None,
+    next_count: int = 1,
+) -> None:
+    """Keep personal edits in a sibling file so relative links continue to work."""
+    if next_count < 1:
+        raise ValueError("--next must be at least 1.")
+    personal, text = read_progress()
     tasks = checklist(text)
+    stage = PATHS.index(path)
     changes = set(done or undo or [])
-    unknown = changes.difference(task.key for task in tasks)
+    unknown = changes.difference(task.key for task in tasks if task.stage <= stage)
     if unknown:
-        raise ValueError(f"Unknown ID: {', '.join(sorted(unknown))}. Run 'lpq progress --list'.")
+        raise ValueError(
+            f"Unknown ID for {path}: {', '.join(sorted(unknown))}. "
+            f"Run 'lpq progress --path {path} --list'."
+        )
     if changes:
         characters = list(text)
         for task in tasks:
             if task.key in changes:
                 characters[task.position] = "x" if done else " "
         text = "".join(characters)
-        with TemporaryDirectory(dir=docs) as folder:
+        with TemporaryDirectory(dir=personal.parent) as folder:
             temporary = Path(folder) / personal.name
             temporary.write_bytes(text.encode("utf-8"))
             temporary.replace(personal)
         tasks = checklist(text)
         print("Saved docs/my-progress.md")
 
-    selected = [task for task in tasks if task.stage <= PATHS.index(path)]
+    selected = [task for task in tasks if task.stage <= stage]
     completed = sum(task.done for task in selected)
     print(f"{path.upper()} path · {completed}/{len(selected)} complete")
     if show_all:
         for task in selected:
             label = task.title.removeprefix(f"{task.key} · ")
             print(f"[{'x' if task.done else ' '}] {task.key} — {label}")
-    upcoming = next((task for task in selected if not task.done), None)
-    if upcoming is None:
+    upcoming = [task for task in selected if not task.done][:next_count]
+    if not upcoming:
         print("Path complete! Revisit one exercise tomorrow.")
         return
-    print(f"Next: {upcoming.title}\n  {upcoming.link}")
-    if upcoming.link.startswith("exercises/"):
-        print(f"  make exercise ID={upcoming.key}")
-    print(f"  lpq progress --path {path} --done {upcoming.key}")
+    for index, task in enumerate(upcoming, 1):
+        label = "Next" if index == 1 else f"Then {index}"
+        print(f"{label}: {task.title}\n  {task.link}")
+        if task.link.startswith("exercises/"):
+            print(f"  make exercise ID={task.key}")
+        print(f"  lpq progress --path {path} --done {task.key}")

@@ -43,3 +43,34 @@ def test_invalid_batch_keeps_progress_intact(docs: Path) -> None:
         main(["progress", "--done", "00", "not-a-task"])
     assert error.value.code == 1
     assert personal.read_bytes() == before
+
+
+def test_plan_skips_completed_tasks_and_respects_path(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["progress", "--path", "python", "--next", "2", "--done", "00", "02"])
+    output = capsys.readouterr().out
+    assert "chapters/01_" in output
+    assert "chapters/03_" in output
+    assert "chapters/02_" not in output
+    assert "chapters/04_" not in output
+    personal = docs / "my-progress.md"
+    before = personal.read_bytes()
+    with pytest.raises(SystemExit):
+        main(["progress", "--path", "python", "--done", "01", "metrics"])
+    assert personal.read_bytes() == before
+
+
+def test_remaining_search_reads_manual_checks_without_writing(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["find", "--remaining", "--level", "easy"])
+    assert "easy/01_sales_summary" in capsys.readouterr().out
+    personal = docs / "my-progress.md"
+    assert not personal.exists()
+    template = (docs / "learning-paths.md").read_text()
+    personal.write_text(template.replace("[ ] [Easy · Summarize", "[X] [Easy · Summarize"))
+    main(["find", "--remaining", "--level", "easy"])
+    output = capsys.readouterr().out
+    assert "easy/01_sales_summary" not in output
+    assert "easy/02_incident_log" in output

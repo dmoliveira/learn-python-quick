@@ -76,6 +76,8 @@ for Data Science, or `--path mle` (the default) for the full course.
 
 ```bash
 uv run lpq progress --path python --list
+uv run lpq progress --path data --next 3
+uv run lpq find --remaining --level medium
 uv run lpq progress --done 00 01
 uv run lpq progress --done easy/01_sales_summary
 uv run lpq progress --undo 01
@@ -84,6 +86,9 @@ uv run lpq progress --undo 01
 The first edit copies the course checklist to `docs/my-progress.md`, a local Markdown
 file ignored by Git. You can also edit its checkboxes directly. Marking an exercise is a
 self-check; use `make exercise` to test your answer.
+`--next 3` lists up to three unchecked tasks in path order. `find --remaining`
+skips completed chapters and exercises, including boxes you tick by hand.
+When editing a specific path, every ID must belong to that path.
 
 ## 📚 Curriculum
 
