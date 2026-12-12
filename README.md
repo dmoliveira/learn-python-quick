@@ -49,6 +49,15 @@ learner behavior checks are separate.
 
 ## 🗺️ Choose a path
 
+Search the course offline by topic or difficulty. Each result gives the reading path and,
+for exercises, the exact command to check your answer from the repository root.
+
+```bash
+uv run lpq find pandas missing
+uv run lpq find --level easy
+uv run lpq find --level hard ranking
+```
+
 | Goal | Suggested route | Time |
 |---|---|---:|
 | **Fast Python review** | Chapter 00 → 01–04 → easy exercises | 5–7 h |

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+import re
+from collections.abc import Iterator, Sequence
+from pathlib import Path
 
 from learn_python_quick import __version__
 
@@ -14,6 +16,44 @@ ROADMAP: tuple[tuple[str, str], ...] = (
 )
 
 
+COURSE_ROW = re.compile(
+    r"^\|[^|]*\|\s*\[([^]]+)\]\(((?:chapters|exercises)/[^)]+)/README\.md\)\s*\|([^|]+)\|",
+    re.MULTILINE,
+)
+
+
+def course_entries() -> Iterator[tuple[str, str, str]]:
+    """Use the README tables both in a checkout and in an installed wheel."""
+    root = Path(__file__).resolve().parents[2]
+    if (root / "chapters").is_dir() and (root / "README.md").is_file():
+        readme = (root / "README.md").read_text(encoding="utf-8")
+    else:
+        from importlib.metadata import metadata
+
+        readme = metadata("learn-python-quick")["Description"]
+    for match in COURSE_ROW.finditer(readme):
+        title, directory, skills = match.groups()
+        yield title, directory, skills.strip().replace("`", "")
+
+
+def find(terms: Sequence[str], level: str | None) -> int:
+    """Print matching lessons and practice commands without importing the examples."""
+    words = " ".join(terms).casefold().split()
+    found = 0
+    for title, directory, skills in course_entries():
+        if level and not directory.startswith(f"exercises/{level}/"):
+            continue
+        text = f"{title} {directory} {skills}".casefold()
+        if not all(word in text for word in words):
+            continue
+        found += 1
+        print(f"{title} — {skills}")
+        print(f"  {directory}/README.md")
+        if directory.startswith("exercises/"):
+            print(f"  make exercise ID={directory.removeprefix('exercises/')}")
+    return found
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lpq",
@@ -22,6 +62,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser("roadmap", help="Show the three curriculum stages.")
+    search = subparsers.add_parser("find", help="Search chapters and exercises by topic.")
+    search.add_argument("terms", nargs="*", help="Match all words, e.g. pandas missing.")
+    search.add_argument("--level", choices=("easy", "medium", "hard"), help="Only exercises.")
     return parser
 
 
@@ -29,6 +72,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Run the course navigation CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "find":
+        if not find(args.terms, args.level):
+            parser.exit(1, "No matches. Try a shorter topic or run 'lpq find' for all entries.\n")
+        return
     if args.command != "roadmap":
         parser.print_help()
         return
@@ -39,3 +86,4 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(f"  Chapters {chapters}: {outcome}")
     print("\nNext: open chapters/00_start_here/README.md")
     print("Track: docs/learning-paths.md#my-progress")
+    print("Search: lpq find pandas  |  lpq find --level easy")

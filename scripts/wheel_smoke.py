@@ -35,6 +35,9 @@ def main() -> int:
             cwd=temporary,
         )
         checked([str(python), str(ROOT / "chapters/00_start_here/example.py")], cwd=temporary)
+        checked(
+            [str(environment / "bin/lpq"), "find", "pandas", "--level", "medium"], cwd=temporary
+        )
     print("wheel installs and runs outside the repository")
     return 0
 

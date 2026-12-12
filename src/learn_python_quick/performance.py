@@ -27,10 +27,14 @@ def zscore_with_numpy(values: ArrayLike) -> NDArray[np.float64]:
     array = np.asarray(values, dtype=np.float64)
     if array.size == 0:
         return array
-    standard_deviation = float(array.std())
+    # NumPy 2 can reuse the mean instead of calculating it again inside std.
+    mean = array.mean(keepdims=True)
+    standard_deviation = float(np.std(array, mean=mean))
     if standard_deviation == 0:
         return np.zeros_like(array)
-    normalized: NDArray[np.float64] = (array - array.mean()) / standard_deviation
+    normalized = np.empty_like(array)
+    np.subtract(array, mean, out=normalized)
+    normalized /= standard_deviation
     return normalized
 
 
