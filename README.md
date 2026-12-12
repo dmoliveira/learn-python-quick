@@ -103,6 +103,16 @@ Run `plan` again after checking off tasks to spread the rest over your remaining
 To save a Markdown snapshot with working links, redirect the output to a file at the
 checkout root. The plan itself does not change your checklist.
 
+```bash
+uv run lpq plan --path data --sessions 4 > study.md
+# Change [ ] to [x] beside the tasks you finish in study.md.
+uv run lpq progress --path data --from-plan study.md
+```
+
+You can import the same plan again. Only checked links count. An empty box never
+reopens earlier work. If a checked link is unknown or outside the selected path,
+the command gives its line number and leaves the whole checklist alone.
+
 ## 📚 Curriculum
 
 | # | Module | You will practice |

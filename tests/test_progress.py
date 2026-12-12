@@ -97,3 +97,32 @@ def test_study_sessions_are_balanced_and_can_be_completed_in_order(
     assert "No unfinished tasks" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         main(["plan", "--sessions", "0"])
+
+
+def test_saved_plan_adds_checks_without_reopening_other_work(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["plan", "--path", "data", "--sessions", "3"])
+    plan = docs.parent / "study.md"
+    text = capsys.readouterr().out.replace("[ ] [00", "[X] [00").replace("[ ] [Read", "[x] [Read")
+    plan.write_text(text, encoding="utf-8")
+    main(["progress", "--done", "01"])
+    args = ["progress", "--path", "data", "--from-plan", str(plan)]
+    main(args)
+    assert "3/17 complete" in capsys.readouterr().out
+    main(args)
+    assert "already up to date" in capsys.readouterr().out
+    assert plan.read_text(encoding="utf-8") == text
+
+
+def test_invalid_checked_link_rejects_the_whole_plan(docs: Path) -> None:
+    main(["progress", "--done", "01"])
+    personal = docs / "my-progress.md"
+    before = personal.read_bytes()
+    plan = docs.parent / "study.md"
+    plan.write_text(
+        "- [x] [Start](chapters/00_start_here/README.md)\n- [x] [Guide](docs/metrics.md)"
+    )
+    with pytest.raises(SystemExit):
+        main(["progress", "--path", "python", "--from-plan", str(plan)])
+    assert personal.read_bytes() == before

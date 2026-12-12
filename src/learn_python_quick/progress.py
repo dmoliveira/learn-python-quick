@@ -23,8 +23,10 @@ class Task:
 
 def checklist(text: str) -> list[Task]:
     """Derive the task order and short IDs from the existing learning paths."""
-    start = text.index("## My progress")
-    end = text.index("## Retention plan", start)
+    start = text.find("## My progress")
+    end = text.find("## Retention plan", start)
+    if start < 0 or end < 0:
+        raise ValueError("The checklist needs the 'My progress' and 'Retention plan' headings.")
     tasks: list[Task] = []
     for match in TASK.finditer(text, start, end):
         mark, title, link = match.groups()
@@ -98,12 +100,30 @@ def plan(path: str, sessions: int, *, exercises_only: bool = False) -> None:
         start = end
 
 
+def _checked_tasks(plan_file: Path, selected: list[Task]) -> list[str]:
+    """Match checked links to known tasks. Never run commands written in a plan."""
+    by_link = {task.link: task.key for task in selected}
+    checked = []
+    for number, line in enumerate(plan_file.read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.lstrip().startswith(("- [x]", "- [X]")):
+            continue
+        match = TASK.match(line.lstrip())
+        if not match or match[3] not in by_link:
+            raise ValueError(f"{plan_file}:{number}: unknown checked task for this path.")
+        checked.append(by_link[match[3]])
+    if not checked:
+        raise ValueError("No checked tasks. Mark a task with [x] in the saved plan first.")
+    return checked
+
+
 def progress(
     path: str,
     show_all: bool,
     done: list[str] | None,
     undo: list[str] | None,
     next_count: int = 1,
+    *,
+    from_plan: Path | None = None,
 ) -> None:
     """Keep personal edits in a sibling file so relative links continue to work."""
     if next_count < 1:
@@ -111,27 +131,31 @@ def progress(
     personal, text = read_progress()
     tasks = checklist(text)
     stage = PATHS.index(path)
+    selected = [task for task in tasks if task.stage <= stage]
+    if from_plan is not None:
+        done = _checked_tasks(from_plan, selected)
     changes = set(done or undo or [])
-    unknown = changes.difference(task.key for task in tasks if task.stage <= stage)
+    unknown = changes.difference(task.key for task in selected)
     if unknown:
         raise ValueError(
             f"Unknown ID for {path}: {', '.join(sorted(unknown))}. "
             f"Run 'lpq progress --path {path} --list'."
         )
-    if changes:
+    edits = [task for task in selected if task.key in changes and task.done != bool(done)]
+    if edits:
         characters = list(text)
-        for task in tasks:
-            if task.key in changes:
-                characters[task.position] = "x" if done else " "
+        for task in edits:
+            characters[task.position] = "x" if done else " "
         text = "".join(characters)
         with TemporaryDirectory(dir=personal.parent) as folder:
             temporary = Path(folder) / personal.name
             temporary.write_bytes(text.encode("utf-8"))
             temporary.replace(personal)
-        tasks = checklist(text)
+        selected = [task for task in checklist(text) if task.stage <= stage]
         print("Saved docs/my-progress.md")
+    elif changes:
+        print("Progress already up to date.")
 
-    selected = [task for task in tasks if task.stage <= stage]
     completed = sum(task.done for task in selected)
     print(f"{path.upper()} path · {completed}/{len(selected)} complete")
     if show_all:

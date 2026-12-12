@@ -92,6 +92,9 @@ def build_parser() -> argparse.ArgumentParser:
     edits = track.add_mutually_exclusive_group()
     edits.add_argument("--done", nargs="+", metavar="ID", help="Mark tasks complete locally.")
     edits.add_argument("--undo", nargs="+", metavar="ID", help="Reopen completed tasks.")
+    edits.add_argument(
+        "--from-plan", type=Path, metavar="FILE", help="Mark checked tasks from a saved plan."
+    )
     return parser
 
 
@@ -107,7 +110,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if args.command == "progress":
         try:
-            progress(args.path, args.list, args.done, args.undo, args.next)
+            progress(
+                args.path, args.list, args.done, args.undo, args.next, from_plan=args.from_plan
+            )
         except (OSError, ValueError) as exc:
             parser.exit(1, f"Cannot read or update the checklist: {exc}\n")
         return
