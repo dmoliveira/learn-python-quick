@@ -49,8 +49,9 @@ needs for production.
 
 ## My progress
 
-In your fork, edit this file and tick each box with `[x]`. This is intentionally a plain Markdown
-checklist: no account, tracking service, or learner data is required.
+Tick the boxes with `[x]`, or use `uv run lpq progress --list` from the checkout.
+`uv run lpq progress --done 00` creates your own `docs/my-progress.md` on the first edit.
+The CLI then uses that copy, including any boxes you tick by hand. Git ignores it.
 
 ### Modern Python foundation
 

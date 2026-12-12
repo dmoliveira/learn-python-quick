@@ -68,6 +68,23 @@ See the detailed [learning paths and progress checklist](docs/learning-paths.md#
 read in order or jump directly to one topic—the prerequisites at the top of each chapter show what
 you need.
 
+### Pick up where you stopped
+
+In the checkout, `progress` shows the first unchecked task, its reading link and the
+exercise command when applicable. Use `--path python` for the fast review, `--path data`
+for Data Science, or `--path mle` (the default) for the full course.
+
+```bash
+uv run lpq progress --path python --list
+uv run lpq progress --done 00 01
+uv run lpq progress --done easy/01_sales_summary
+uv run lpq progress --undo 01
+```
+
+The first edit copies the course checklist to `docs/my-progress.md`, a local Markdown
+file ignored by Git. You can also edit its checkboxes directly. Marking an exercise is a
+self-check; use `make exercise` to test your answer.
+
 ## 📚 Curriculum
 
 | # | Module | You will practice |

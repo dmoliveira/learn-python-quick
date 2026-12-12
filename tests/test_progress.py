@@ -1,0 +1,45 @@
+from pathlib import Path
+
+import pytest
+
+from learn_python_quick.cli import main
+
+
+@pytest.fixture
+def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    source = Path(__file__).resolve().parents[1] / "docs/learning-paths.md"
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / source.name).write_bytes(source.read_bytes())
+    monkeypatch.chdir(folder)
+    return folder
+
+
+def test_follow_a_path_and_reopen_a_chapter(docs: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    template = docs / "learning-paths.md"
+    before = template.read_bytes()
+    personal = docs / "my-progress.md"
+    main(["progress", "--list"])
+    assert "0/26 complete" in capsys.readouterr().out
+    assert not personal.exists()
+    main(["progress", "--path", "python", "--done", "00", "01", "02", "03", "04"])
+    output = capsys.readouterr().out
+    assert "5/9 complete" in output
+    assert "make exercise ID=easy/01_sales_summary" in output
+    assert template.read_bytes() == before
+    personal.write_text(personal.read_text() + "\nMy own notes.\n")
+    main(["progress", "--path", "data", "--undo", "03"])
+    output = capsys.readouterr().out
+    assert "4/17 complete" in output
+    assert "Next: 03" in output
+    assert personal.read_text().endswith("My own notes.\n")
+
+
+def test_invalid_batch_keeps_progress_intact(docs: Path) -> None:
+    main(["progress", "--done", "metrics"])
+    personal = docs / "my-progress.md"
+    before = personal.read_bytes()
+    with pytest.raises(SystemExit) as error:
+        main(["progress", "--done", "00", "not-a-task"])
+    assert error.value.code == 1
+    assert personal.read_bytes() == before

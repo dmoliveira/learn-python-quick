@@ -8,6 +8,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from learn_python_quick import __version__
+from learn_python_quick.progress import PATHS, progress
 
 ROADMAP: tuple[tuple[str, str], ...] = (
     ("01-04", "Modern Python: functions, collections, types, files, regex, and HTTP"),
@@ -65,6 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
     search = subparsers.add_parser("find", help="Search chapters and exercises by topic.")
     search.add_argument("terms", nargs="*", help="Match all words, e.g. pandas missing.")
     search.add_argument("--level", choices=("easy", "medium", "hard"), help="Only exercises.")
+    track = subparsers.add_parser("progress", help="Show the next task in your checkout.")
+    track.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
+    track.add_argument("--list", action="store_true", help="Show all task IDs and checkboxes.")
+    edits = track.add_mutually_exclusive_group()
+    edits.add_argument("--done", nargs="+", metavar="ID", help="Mark tasks complete locally.")
+    edits.add_argument("--undo", nargs="+", metavar="ID", help="Reopen completed tasks.")
     return parser
 
 
@@ -72,6 +79,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     """Run the course navigation CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "progress":
+        try:
+            progress(args.path, args.list, args.done, args.undo)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot read or update the checklist: {exc}\n")
+        return
     if args.command == "find":
         if not find(args.terms, args.level):
             parser.exit(1, "No matches. Try a shorter topic or run 'lpq find' for all entries.\n")
@@ -85,5 +98,5 @@ def main(argv: Sequence[str] | None = None) -> None:
     for chapters, outcome in ROADMAP:
         print(f"  Chapters {chapters}: {outcome}")
     print("\nNext: open chapters/00_start_here/README.md")
-    print("Track: docs/learning-paths.md#my-progress")
+    print("Track: lpq progress --list  |  docs/learning-paths.md#my-progress")
     print("Search: lpq find pandas  |  lpq find --level easy")
