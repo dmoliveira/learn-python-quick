@@ -45,21 +45,31 @@ def _search_text(text: str) -> str:
     return plain.replace("_", " ").replace("-", " ")
 
 
+def _matching_entries(
+    terms: Sequence[str], level: str | None = None
+) -> Iterator[tuple[str, str, str]]:
+    words = _search_text(" ".join(terms)).split()
+    if terms and not words:
+        raise ValueError("Enter at least one topic word.")
+    for title, directory, skills in course_entries():
+        if level and not directory.startswith(f"exercises/{level}/"):
+            continue
+        if words:
+            text = _search_text(f"{title} {directory} {skills}")
+            if not all(word in text for word in words):
+                continue
+        yield title, directory, skills
+
+
 def find(terms: Sequence[str], level: str | None, *, remaining: bool = False) -> int:
     """Print matching lessons and practice commands without importing the examples."""
-    words = _search_text(" ".join(terms)).split()
     completed: set[str] = set()
     if remaining:
         _, text = read_progress()
         completed = {task.link for task in checklist(text) if task.done}
     found = 0
-    for title, directory, skills in course_entries():
+    for title, directory, skills in _matching_entries(terms, level):
         if f"{directory}/README.md" in completed:
-            continue
-        if level and not directory.startswith(f"exercises/{level}/"):
-            continue
-        text = _search_text(f"{title} {directory} {skills}")
-        if not all(word in text for word in words):
             continue
         found += 1
         print(f"{title} — {skills}")
@@ -85,10 +95,12 @@ def build_parser() -> argparse.ArgumentParser:
     schedule.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     schedule.add_argument("--sessions", type=int, default=5, help="Maximum sessions (default: 5).")
     schedule.add_argument("--exercises-only", action="store_true", help="Plan practice only.")
+    schedule.add_argument("--topic", nargs="+", help="Match all topic words, just like lpq find.")
     track = subparsers.add_parser("progress", help="Show the next task in your checkout.")
     track.add_argument("--path", choices=PATHS, default="mle", help="Choose a learning goal.")
     track.add_argument("--list", action="store_true", help="Show all task IDs and checkboxes.")
     track.add_argument("--next", type=int, default=1, metavar="N", help="Plan N unfinished tasks.")
+    track.add_argument("--dry-run", action="store_true", help="Preview edits without saving.")
     edits = track.add_mutually_exclusive_group()
     edits.add_argument("--done", nargs="+", metavar="ID", help="Mark tasks complete locally.")
     edits.add_argument("--undo", nargs="+", metavar="ID", help="Reopen completed tasks.")
@@ -104,14 +116,23 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if args.command == "plan":
         try:
-            plan(args.path, args.sessions, exercises_only=args.exercises_only)
+            links = None
+            if args.topic:
+                links = {f"{folder}/README.md" for _, folder, _ in _matching_entries(args.topic)}
+            plan(args.path, args.sessions, exercises_only=args.exercises_only, links=links)
         except (OSError, ValueError) as exc:
             parser.exit(1, f"Cannot plan study sessions: {exc}\n")
         return
     if args.command == "progress":
         try:
             progress(
-                args.path, args.list, args.done, args.undo, args.next, from_plan=args.from_plan
+                args.path,
+                args.list,
+                args.done,
+                args.undo,
+                args.next,
+                from_plan=args.from_plan,
+                dry_run=args.dry_run,
             )
         except (OSError, ValueError) as exc:
             parser.exit(1, f"Cannot read or update the checklist: {exc}\n")

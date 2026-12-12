@@ -95,10 +95,13 @@ When editing a specific path, every ID must belong to that path.
 ```bash
 uv run lpq plan --path python --sessions 3
 uv run lpq plan --path data --exercises-only --sessions 4
+uv run lpq plan --path data --topic pandas missing --sessions 2
 ```
 
 `plan` splits unfinished tasks in course order. Sessions have similar numbers of tasks;
 the time each takes can vary. Each session ends with a command to mark it complete.
+Use `--topic` to turn `find` results into a plan. All words must match, and tasks
+stay in course order. Combine it with `--exercises-only` to focus on practice.
 Run `plan` again after checking off tasks to spread the rest over your remaining sessions.
 To save a Markdown snapshot with working links, redirect the output to a file at the
 checkout root. The plan itself does not change your checklist.
@@ -106,9 +109,12 @@ checkout root. The plan itself does not change your checklist.
 ```bash
 uv run lpq plan --path data --sessions 4 > study.md
 # Change [ ] to [x] beside the tasks you finish in study.md.
+uv run lpq progress --path data --from-plan study.md --dry-run
 uv run lpq progress --path data --from-plan study.md
 ```
 
+`--dry-run` previews changed IDs, the resulting total and your next task without
+writing a file. It also works with `--done` and `--undo`.
 You can import the same plan again. Only checked links count. An empty box never
 reopens earlier work. If a checked link is unknown or outside the selected path,
 the command gives its line number and leaves the whole checklist alone.

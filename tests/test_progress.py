@@ -126,3 +126,32 @@ def test_invalid_checked_link_rejects_the_whole_plan(docs: Path) -> None:
     with pytest.raises(SystemExit):
         main(["progress", "--path", "python", "--from-plan", str(plan)])
     assert personal.read_bytes() == before
+
+
+def test_topic_sessions_preview_import_and_undo_without_writing(
+    docs: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["plan", "--path", "data", "--topic", "pandas", "missing"]
+    main(args)
+    text = capsys.readouterr().out
+    assert text.count("## Session") == 2
+    assert text.index("05_numpy_and_pandas") < text.index("09_missing_values")
+    plan = docs.parent / "study.md"
+    plan.write_text(text.replace("[ ]", "[x]"))
+    progress = ["progress", "--path", "data", "--from-plan", str(plan)]
+    main([*progress, "--dry-run"])
+    preview = capsys.readouterr().out
+    assert "would complete: 05, medium/09_missing_values" in preview
+    assert "2/17 complete" in preview
+    personal = docs / "my-progress.md"
+    assert not personal.exists()
+    main(progress)
+    before = personal.read_bytes()
+    main([*args, "--exercises-only"])
+    assert "No unfinished exercises matching this topic" in capsys.readouterr().out
+    main(["progress", "--path", "data", "--undo", "05", "--dry-run"])
+    assert "1/17 complete" in capsys.readouterr().out
+    assert personal.read_bytes() == before
+    with pytest.raises(SystemExit):
+        main(["plan", "--path", "python", "--topic", "pandas"])
+    assert "No matching tasks" in capsys.readouterr().err

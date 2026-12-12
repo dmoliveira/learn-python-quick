@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -65,23 +65,29 @@ def read_progress() -> tuple[Path, str]:
     return personal, source.read_bytes().decode("utf-8")
 
 
-def plan(path: str, sessions: int, *, exercises_only: bool = False) -> None:
+def plan(
+    path: str, sessions: int, *, exercises_only: bool = False, links: set[str] | None = None
+) -> None:
     """Print a Markdown plan in checklist order, with no empty sessions or edits."""
     if sessions < 1:
         raise ValueError("--sessions must be at least 1.")
     _, text = read_progress()
     stage = PATHS.index(path)
-    remaining = [
+    eligible = [
         task
         for task in checklist(text)
-        if not task.done
-        and task.stage <= stage
+        if task.stage <= stage
         and (not exercises_only or task.link.startswith("exercises/"))
+        and (links is None or task.link in links)
     ]
+    if links is not None and not eligible:
+        raise ValueError("No matching tasks for these filters. Try 'lpq find' or a wider path.")
+    remaining = [task for task in eligible if not task.done]
     print(f"# {path.upper()} study plan")
     if not remaining:
         what = "exercises" if exercises_only else "tasks"
-        print(f"\nNo unfinished {what}. Try a solved exercise again next week.")
+        scope = " matching this topic" if links is not None else ""
+        print(f"\nNo unfinished {what}{scope}. Try a solved exercise again next week.")
         return
 
     sessions = min(sessions, len(remaining))
@@ -124,10 +130,13 @@ def progress(
     next_count: int = 1,
     *,
     from_plan: Path | None = None,
+    dry_run: bool = False,
 ) -> None:
     """Keep personal edits in a sibling file so relative links continue to work."""
     if next_count < 1:
         raise ValueError("--next must be at least 1.")
+    if dry_run and not (from_plan or done or undo):
+        raise ValueError("--dry-run needs --done, --undo or --from-plan.")
     personal, text = read_progress()
     tasks = checklist(text)
     stage = PATHS.index(path)
@@ -143,16 +152,21 @@ def progress(
         )
     edits = [task for task in selected if task.key in changes and task.done != bool(done)]
     if edits:
-        characters = list(text)
-        for task in edits:
-            characters[task.position] = "x" if done else " "
-        text = "".join(characters)
-        with TemporaryDirectory(dir=personal.parent) as folder:
-            temporary = Path(folder) / personal.name
-            temporary.write_bytes(text.encode("utf-8"))
-            temporary.replace(personal)
-        selected = [task for task in checklist(text) if task.stage <= stage]
-        print("Saved docs/my-progress.md")
+        if dry_run:
+            action = "complete" if done else "reopen"
+            print(f"Preview only — would {action}: {', '.join(task.key for task in edits)}")
+        else:
+            characters = list(text)
+            for task in edits:
+                characters[task.position] = "x" if done else " "
+            with TemporaryDirectory(dir=personal.parent) as folder:
+                temporary = Path(folder) / personal.name
+                temporary.write_bytes("".join(characters).encode("utf-8"))
+                temporary.replace(personal)
+            print("Saved docs/my-progress.md")
+        selected = [
+            replace(task, done=bool(done)) if task.key in changes else task for task in selected
+        ]
     elif changes:
         print("Progress already up to date.")
 
